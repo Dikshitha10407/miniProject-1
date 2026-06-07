@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+<h1>Dikshitha</h1>
+    <p>Dikshitha is the best
+        Working in adhoc company
+    </p>
+    <ul>
+    <li>Food</li>
+    <li>job</li>
+    <li>sleep</li>
+    </ul>
+<a href="https://www.google.com/">Google</a>
+    <button>Tap here</button>
+    <ol>
+    <li>mom</li>
+    <li>dad</li>
+    <li>son</li>
+    </ol>
+</body>
+</html>

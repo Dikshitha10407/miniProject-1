@@ -1,0 +1,11 @@
+h1{ p{
+   color: blue;font-size: 70px;
+   text-align: center;}
+color:green;
+font-size: 50px;}
+button{
+   background-color: orange;color:white;
+padding:20px;
+border:none;
+cursor:pointer;}
+  

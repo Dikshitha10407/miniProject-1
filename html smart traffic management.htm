@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Smart Traffic Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #111827;
+            color: #e5e7eb;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+        }
+        .dashboard-container {
+            width: 100%;
+            max-width: 1200px;
+        }
+        .panel {
+            background-color: rgba(31, 41, 55, 0.5);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(75, 85, 99, 0.4);
+            border-radius: 1.5rem;
+            padding: 2.5rem;
+            box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+        .panel:hover {
+            transform: translateY(-8px) scale(1.01);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+        #traffic-map {
+            height: 450px;
+            border-radius: 1rem;
+            border: 2px solid rgba(75, 85, 99, 0.6);
+        }
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 2rem;
+        }
+        @media (min-width: 768px) {
+            .main-grid {
+                grid-template-columns: 2fr 1fr;
+            }
+        }
+        .intersection-list {
+            max-height: 500px;
+            overflow-y: auto;
+            scrollbar-width: thin;
+            scrollbar-color: #5d6174 #1a1c24;
+        }
+        .intersection-list::-webkit-scrollbar {
+            width: 8px;
+        }
+        .intersection-list::-webkit-scrollbar-track {
+            background: transparent;
+            border-radius: 10px;
+        }
+        .intersection-list::-webkit-scrollbar-thumb {
+            background-color: rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.1);
+        }
+        .intersection-card {
+            background: rgba(55, 65, 81, 0.5);
+            border: 1px solid rgba(75, 85, 99, 0.3);
+            border-radius: 1rem;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(5px);
+            -webkit-backdrop-filter: blur(5px);
+        }
+        .intersection-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 8px 12px rgba(0, 0, 0, 0.2);
+        }
+        .status-indicator {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            margin-right: 0.75rem;
+            box-shadow: 0 0 5px 2px currentColor;
+        }
+        .status-indicator[data-status="green"] { background-color: #10b981; color: #10b981; animation: green-glow 2s infinite ease-in-out; }
+        .status-indicator[data-status="yellow"] { background-color: #f59e0b; color: #f59e0b; animation: yellow-glow 2s infinite ease-in-out; }
+        .status-indicator[data-status="red"] { background-color: #ef4444; color: #ef4444; animation: red-glow 2s infinite ease-in-out; }
+
+        @keyframes green-glow { 0%, 100% { box-shadow: 0 0 5px #10b981, 0 0 10px #10b981; } 50% { box-shadow: 0 0 10px #10b981, 0 0 20px #10b981; } }
+        @keyframes yellow-glow { 0%, 100% { box-shadow: 0 0 5px #f59e0b, 0 0 10px #f59e0b; } 50% { box-shadow: 0 0 10px #f59e0b, 0 0 20px #f59e0b; } }
+        @keyframes red-glow { 0%, 100% { box-shadow: 0 0 5px #ef4444, 0 0 10px #ef4444; } 50% { box-shadow: 0 0 10px #ef4444, 0 0 20px #ef4444; } }
+
+        .map-legend {
+            margin-top: 1.5rem;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 2rem;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            font-size: 0.9rem;
+            color: #c5c8d2;
+        }
+        .legend-item::before {
+            content: '';
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            margin-right: 0.75rem;
+            box-shadow: 0 0 5px currentColor;
+        }
+        .legend-item.green::before { background-color: #10b981; color: #10b981; }
+        .legend-item.yellow::before { background-color: #f59e0b; color: #f59e0b; }
+        .legend-item.red::before { background-color: #ef4444; color: #ef4444; }
+
+        .log-list {
+            max-height: 250px;
+            overflow-y: auto;
+            list-style: none;
+            padding: 0;
+        }
+        .log-list li {
+            font-family: monospace;
+            font-size: 0.875rem;
+            border-bottom: 1px solid rgba(75, 85, 99, 0.4);
+            padding: 0.75rem 0;
+            color: #a0a4b3;
+        }
+        .control-btn {
+            background-image: linear-gradient(to right, #4c51bf, #667eea);
+            transition: all 0.5s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            position: relative;
+            overflow: hidden;
+        }
+        .control-btn:hover {
+            background-image: linear-gradient(to right, #667eea, #4c51bf);
+            transform: translateY(-4px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.3);
+        }
+        .control-btn::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: rgba(255, 255, 255, 0.2);
+            transition: all 0.4s ease;
+        }
+        .control-btn:hover::after {
+            left: 100%;
+        }
+
+        .data-indicator {
+            animation: data-pulse 1s infinite;
+        }
+        @keyframes data-pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.1);
+            }
+        }
+        .shimmer-text {
+            background: linear-gradient(90deg, #b0c4de, #fff, #b0c4de);
+            background-size: 200% 100%;
+            animation: shimmer 5s infinite;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        @keyframes shimmer {
+            0% { background-position: -200% 0; }
+            100% { background-position: 200% 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="dashboard-container mx-auto p-4 md:p-8">
+        <header class="text-center mb-8">
+            <h1 class="text-5xl md:text-6xl font-extrabold mb-2 shimmer-text">Smart Traffic Control Center</h1>
+            <p class="text-lg text-gray-400">A real-time monitoring and control interface for city intersections.</p>
+        </header>
+
+        <div class="bg-gray-800 rounded-2xl p-6 mb-6 flex flex-col md:flex-row items-center justify-between space-y-4 md:space-y-0 md:space-x-4 border border-gray-700 shadow-lg panel">
+            <div class="flex items-center space-x-3">
+                <span id="connection-status-indicator" class="w-5 h-5 rounded-full bg-green-500 indicator-green transition-colors duration-300"></span>
+                <span id="connection-status-text" class="text-xl font-medium">Connection: Connected</span>
+            </div>
+            <div class="flex items-center space-x-3">
+                <span id="data-update-indicator" class="w-5 h-5 rounded-full bg-yellow-400"></span>
+                <span class="text-xl font-medium">Live Data Feed (Local Simulation)</span>
+            </div>
+        </div>
+
+        <div class="main-grid mb-8">
+            <div class="panel map-panel">
+                <div class="flex flex-col md:flex-row items-center justify-between mb-6">
+                    <h2 class="text-3xl font-bold text-gray-200">Traffic Flow Map</h2>
+                    <div class="flex items-center mt-4 md:mt-0 space-x-2">
+                        <input type="text" id="city-input" placeholder="Enter area name..." class="bg-gray-700 text-white rounded-l-full py-3 px-5 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full md:w-auto text-lg transition-all duration-300">
+                        <button id="search-button" class="control-btn text-white font-semibold py-3 px-8 rounded-r-full transition-colors">Go</button>
+                        <button id="live-location-button" class="control-btn text-white font-semibold py-3 px-8 rounded-full transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-6 h-6 inline-block mr-2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 6.075-4.5 11-7.5 11s-7.5-4.925-7.5-11S4.925 3 12 3s7.5 4.925 7.5 11Z" />
+                            </svg>
+                            My Live Location
+                        </button>
+                    </div>
+                </div>
+                <div id="traffic-map"></div>
+                <div class="map-legend">
+                    <span class="legend-item green">Good Flow</span>
+                    <span class="legend-item yellow">Moderate</span>
+                    <span class="legend-item red">Congested</span>
+                </div>
+            </div>
+
+            <div class="panel data-panel">
+                <h2 class="text-3xl font-bold mb-6 text-gray-200">Real-time Intersection Data</h2>
+                <div class="intersection-list" id="intersection-list">
+                    <!-- Intersection cards will be dynamically inserted here -->
+                </div>
+            </div>
+        </div>
+
+        <div class="panel logs-panel">
+            <h2 class="text-3xl font-bold mb-4 text-gray-200">System Logs & Alerts</h2>
+            <ul id="log-list" class="log-list">
+                <!-- Log entries will be dynamically inserted here -->
+            </ul>
+        </div>
+        <div id="status-message" class="text-center mt-6 text-sm text-red-400 hidden"></div>
+    </div>
+
+    <script>
+        let map, markers = {};
+        let trafficPolylines = {};
+        let trafficSimulationInterval = null;
+        const intersectionList = document.getElementById('intersection-list');
+        const logList = document.getElementById('log-list');
+        const statusMessage = document.getElementById('status-message');
+        const cityInput = document.getElementById('city-input');
+        const searchButton = document.getElementById('search-button');
+        const liveLocationButton = document.getElementById('live-location-button');
+        const dataUpdateIndicator = document.getElementById('data-update-indicator');
+
+        let simulatedTrafficData = [];
+
+        const areaData = {
+            'visakhapatnam': { lat: 17.6868, lng: 83.2185 },
+            'r k beach': { lat: 17.7011, lng: 83.3323 },
+            'gajuwaka': { lat: 17.6830, lng: 83.2155 },
+            'dwaraka nagar': { lat: 17.7289, lng: 83.2981 },
+            'sagar nagar': { lat: 17.7470, lng: 83.3327 },
+            'mvp colony': { lat: 17.7380, lng: 83.3350 },
+            'pendurthi': { lat: 17.8188, lng: 83.1360 },
+            'anandapuram': { lat: 17.9000, lng: 83.4200 },
+        };
+
+        const defaultAreaKey = 'visakhapatnam';
+
+        // Road data connecting the simulated intersections
+        const roadData = [
+            { id: 'road-1-2', intersections: [1, 2], name: 'Main Boulevard', line: null },
+            { id: 'road-1-3', intersections: [1, 3], name: 'Oak Avenue', line: null },
+            { id: 'road-2-4', intersections: [2, 4], name: 'Maple Street', line: null },
+            { id: 'road-3-4', intersections: [3, 4], name: 'Elm Lane', line: null },
+        ];
+
+        function init() {
+            initMap();
+            simulateInitialData(defaultAreaKey);
+            addRoadsToMap();
+            startTrafficSimulation();
+            renderIntersectionData(simulatedTrafficData);
+
+            searchButton.addEventListener('click', handleCitySearch);
+            cityInput.addEventListener('keypress', (e) => {
+                if (e.key === 'Enter') {
+                    handleCitySearch();
+                }
+            });
+            liveLocationButton.addEventListener('click', handleLiveLocation);
+        }
+
+        function initMap() {
+            map = L.map('traffic-map').setView([17.6868, 83.2185], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(map);
+        }
+
+        function handleLiveLocation() {
+            addLogEntry('Requesting live location...');
+            statusMessage.textContent = 'Finding your location...';
+            statusMessage.classList.remove('hidden');
+
+            if (!navigator.geolocation) {
+                statusMessage.textContent = 'Geolocation is not supported by your browser.';
+                addLogEntry('Geolocation not supported.');
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(
+                (position) => {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    const liveLatLng = [lat, lng];
+
+                    map.setView(liveLatLng, 15);
+                    L.marker(liveLatLng).addTo(map)
+                        .bindPopup('You are here!')
+                        .openPopup();
+
+                    addLogEntry(`Live location found at Lat: ${lat.toFixed(4)}, Lng: ${lng.toFixed(4)}`);
+                    statusMessage.textContent = 'Centered map on your live location.';
+                },
+                (error) => {
+                    let errorMessage = 'Error getting location.';
+                    switch (error.code) {
+                        case error.PERMISSION_DENIED:
+                            errorMessage = 'User denied the request for Geolocation.';
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            errorMessage = 'Location information is unavailable.';
+                            break;
+                        case error.TIMEOUT:
+                            errorMessage = 'The request to get user location timed out.';
+                            break;
+                        default:
+                            errorMessage = 'An unknown error occurred.';
+                    }
+                    statusMessage.textContent = errorMessage;
+                    addLogEntry(errorMessage);
+                    console.error('Geolocation error:', errorMessage, error);
+                }
+            );
+        }
+
+        function startTrafficSimulation() {
+            if (trafficSimulationInterval) {
+                clearInterval(trafficSimulationInterval);
+            }
+
+            trafficSimulationInterval = setInterval(() => {
+                let newData = simulatedTrafficData.map(item => {
+                    const newVehicleCount = Math.floor(Math.random() * 101);
+                    let newSignalMode = item.signalMode;
+
+                    if (item.signalMode !== 'Manual Override' && newVehicleCount > 70) {
+                        newSignalMode = 'Congestion Relief';
+                        addLogEntry(`Automated: Congestion detected at ${item.name}.`);
+                    } else if (item.signalMode === 'Congestion Relief' && newVehicleCount <= 50) {
+                        newSignalMode = 'Automatic';
+                        addLogEntry(`Automated: Congestion cleared at ${item.name}, reverting to '${newSignalMode}'.`);
+                    }
+
+                    return {
+                        ...item,
+                        vehicleCount: newVehicleCount,
+                        signalMode: newSignalMode,
+                        lastUpdated: new Date().toISOString()
+                    };
+                });
+
+                simulatedTrafficData = newData;
+                renderIntersectionData(simulatedTrafficData);
+                updateTrafficRoads();
+
+                dataUpdateIndicator.classList.add('data-indicator');
+                setTimeout(() => {
+                    dataUpdateIndicator.classList.remove('data-indicator');
+                }, 500);
+                addLogEntry("Simulated data update complete.");
+            }, 5000);
+        }
+
+        function simulateInitialData(areaKey) {
+            const area = areaData[areaKey];
+            simulatedTrafficData = [
+                { id: 1, name: `${areaKey} Intersection #1`, lat: area.lat + 0.005, lng: area.lng - 0.005, area: areaKey, vehicleCount: Math.floor(Math.random() * 101), signalMode: 'Automatic', lastUpdated: new Date().toISOString() },
+                { id: 2, name: `${areaKey} Intersection #2`, lat: area.lat - 0.005, lng: area.lng + 0.005, area: areaKey, vehicleCount: Math.floor(Math.random() * 101), signalMode: 'Automatic', lastUpdated: new Date().toISOString() },
+                { id: 3, name: `${areaKey} Intersection #3`, lat: area.lat, lng: area.lng + 0.007, area: areaKey, vehicleCount: Math.floor(Math.random() * 101), signalMode: 'Automatic', lastUpdated: new Date().toISOString() },
+                { id: 4, name: `${areaKey} Intersection #4`, lat: area.lat - 0.003, lng: area.lng - 0.003, area: areaKey, vehicleCount: Math.floor(Math.random() * 101), signalMode: 'Automatic', lastUpdated: new Date().toISOString() },
+            ];
+            clearMapElements();
+        }
+
+        function clearMapElements() {
+            for (const key in markers) {
+                if (markers.hasOwnProperty(key)) {
+                    map.removeLayer(markers[key]);
+                }
+            }
+            markers = {};
+            for (const key in trafficPolylines) {
+                    if (trafficPolylines.hasOwnProperty(key)) {
+                    map.removeLayer(trafficPolylines[key]);
+                }
+            }
+            trafficPolylines = {};
+        }
+
+        function renderIntersectionData(data) {
+            intersectionList.innerHTML = '';
+            data.forEach(item => {
+                const status = item.vehicleCount > 70 ? 'red' : (item.vehicleCount > 30 ? 'yellow' : 'green');
+                const card = document.createElement('div');
+                card.className = 'intersection-card';
+                card.dataset.id = item.id;
+
+                const buttonText = item.signalMode === 'Manual Override' ? 'Revert to Automatic' : 'Manual Override';
+
+                card.innerHTML = `
+                    <h3 class="text-xl font-bold mb-3 text-gray-200">${item.name}</h3>
+                    <p class="text-sm">Status: <span class="status-indicator" data-status="${status}"></span> ${status.charAt(0).toUpperCase() + status.slice(1)}</p>
+                    <p class="text-sm">Vehicle Count: <span class="vehicle-count font-bold text-lg">${item.vehicleCount}</span></p>
+                    <p class="text-sm">Signal Mode: <span class="signal-mode font-bold">${item.signalMode}</span></p>
+                    <button class="control-btn text-white font-semibold py-2 px-4 rounded-full mt-4 transition-colors" data-action="${buttonText.toLowerCase().replace(/ /g, '-')}">
+                        ${buttonText}
+                    </button>
+                `;
+                intersectionList.appendChild(card);
+                updateMapMarker(item, status);
+
+                // Add the event listener to the newly created button
+                const controlButton = card.querySelector('.control-btn');
+                if (controlButton) {
+                    controlButton.addEventListener('click', handleSignalControl);
+                }
+            });
+        }
+
+        function updateMapMarker(item, status) {
+            const latLng = [item.lat, item.lng];
+            let color;
+            if (status === 'green') color = '#10b981';
+            else if (status === 'yellow') color = '#f59e0b';
+            else color = '#ef4444';
+
+            const icon = L.divIcon({
+                className: `my-custom-icon ${status}-icon`,
+                html: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${color}" width="30px" height="30px"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z"/></svg>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 30],
+                popupAnchor: [0, -30]
+            });
+
+            if (markers[item.id]) {
+                markers[item.id].setIcon(icon);
+            } else {
+                markers[item.id] = L.marker(latLng, { icon: icon }).addTo(map)
+                    .bindPopup(`<b>${item.name}</b><br>Status: ${status}<br>Count: ${item.vehicleCount}`);
+            }
+            markers[item.id].getPopup().setContent(`<b>${item.name}</b><br>Status: ${status}<br>Count: ${item.vehicleCount}`);
+        }
+
+        function addRoadsToMap() {
+            const intersectionPoints = {};
+            simulatedTrafficData.forEach(item => {
+                intersectionPoints[item.id] = [item.lat, item.lng];
+            });
+
+            roadData.forEach(road => {
+                const startPoint = intersectionPoints[road.intersections[0]];
+                const endPoint = intersectionPoints[road.intersections[1]];
+                if (startPoint && endPoint) {
+                    const polyline = L.polyline([startPoint, endPoint], { color: 'gray', weight: 6, opacity: 0.7 }).addTo(map);
+                    trafficPolylines[road.id] = polyline;
+                }
+            });
+        }
+
+        function updateTrafficRoads() {
+            const trafficCounts = {};
+            simulatedTrafficData.forEach(item => {
+                trafficCounts[item.id] = item.vehicleCount;
+            });
+
+            roadData.forEach(road => {
+                const count1 = trafficCounts[road.intersections[0]];
+                const count2 = trafficCounts[road.intersections[1]];
+
+                if (count1 !== undefined && count2 !== undefined) {
+                    const avgTraffic = (count1 + count2) / 2;
+                    let color;
+                    if (avgTraffic > 70) color = '#ef4444'; // Red
+                    else if (avgTraffic > 30) color = '#f59e0b'; // Yellow
+                    else color = '#10b981'; // Green
+
+                    if (trafficPolylines[road.id]) {
+                        trafficPolylines[road.id].setStyle({ color: color });
+                    }
+                }
+            });
+        }
+
+        function handleSignalControl(event) {
+            const card = event.target.closest('.intersection-card');
+            if (!card) {
+                console.error('Clicked element is not part of a valid intersection card.');
+                return;
+            }
+            const intersectionId = parseInt(card.dataset.id, 10);
+            const action = event.target.dataset.action;
+
+            const itemIndex = simulatedTrafficData.findIndex(item => item.id === intersectionId);
+
+            if (itemIndex > -1) {
+                let newMode;
+                if (action === 'manual-override') {
+                    newMode = 'Manual Override';
+                    addLogEntry(`Manual override initiated for ${intersectionId}.`);
+                } else {
+                    newMode = 'Automatic';
+                    addLogEntry(`Reverted to Automatic for ${intersectionId}.`);
+                }
+
+                simulatedTrafficData[itemIndex].signalMode = newMode;
+                renderIntersectionData(simulatedTrafficData);
+            }
+        }
+
+        function handleCitySearch() {
+            const inputName = cityInput.value.trim().toLowerCase();
+            if (!inputName) return;
+
+            const normalizedInput = inputName.replace(/\s/g, '');
+            let areaKey = null;
+            for (const key in areaData) {
+                if (areaData.hasOwnProperty(key)) {
+                    if (key.replace(/\s/g, '') === normalizedInput) {
+                        areaKey = key;
+                        break;
+                    }
+                }
+            }
+
+            if (areaKey) {
+                const area = areaData[areaKey];
+                addLogEntry(`Map centered on ${areaKey}.`);
+                statusMessage.textContent = `Map centered on ${areaKey}.`;
+                statusMessage.classList.remove('hidden');
+
+                map.setView([area.lat, area.lng], 13);
+
+                simulateInitialData(areaKey);
+                addRoadsToMap();
+                renderIntersectionData(simulatedTrafficData);
+                updateTrafficRoads();
+            } else {
+                statusMessage.textContent = `Could not find coordinates for "${inputName}". Please try one of the following: ${Object.keys(areaData).join(', ')}.`;
+                statusMessage.classList.remove('hidden');
+                console.error(`Area not found in list: ${inputName}`);
+            }
+        }
+
+        function addLogEntry(message) {
+            const li = document.createElement('li');
+            li.innerHTML = `<span class="log-timestamp text-gray-500">[${new Date().toLocaleTimeString()}]</span> ${message}`;
+            logList.prepend(li);
+            if (logList.children.length > 50) {
+                logList.removeChild(logList.lastChild);
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>

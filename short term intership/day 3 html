@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+    <h1 style="color:burlywood;font-size: 65px;text-align: center;">Welcome to my page!!!</h1>
+    <p style="color: blueviolet;font-size: 50px;"> This ia an empty page.....</p>
+</body>
+</html>

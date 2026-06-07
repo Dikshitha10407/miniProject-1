@@ -1,0 +1,79 @@
+import os
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from openai import OpenAI
+
+app = FastAPI()
+
+# Enable CORS so your React frontend can communicate with the backend
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Initialize OpenAI Client (Make sure to set your OPENAI_API_KEY environment variable)
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY", "your-api-key-here"))
+
+# Initial system prompt to set the AI's persona
+SYSTEM_PROMPT = (
+    "You are an expert technical interviewer. Ask one clear, concise interview question at a time. "
+    "Listen to the user's response, ask a relevant follow-up question, or move to the next topic. "
+    "Keep your tone professional, encouraging, and critical."
+)
+
+@app.websocket("/ws/interview")
+async def interview_stream(websocket: WebSocket):
+    await websocket.accept()
+    
+    # Maintain chat history for context during the session
+    chat_history = [{"role": "system", "content": SYSTEM_PROMPT}]
+    
+    try:
+        # Step 1: Trigger the interview with an opening question
+        initial_prompt = "Hello! Let's begin the interview. Introduce yourself and tell me what role you are applying for."
+        chat_history.append({"role": "assistant", "content": initial_prompt})
+        await websocket.send_json({"type": "question", "text": initial_prompt})
+
+        # Step 2: Continuous Real-Time Communication Loop
+        while True:
+            # Receive response from user frontend
+            data = await websocket.receive_json()
+            
+            if data.get("type") == "answer":
+                user_answer = data.get("text")
+                chat_history.append({"role": "user", "content": user_answer})
+                
+                # Request a dynamic follow-up question from OpenAI
+                response = client.chat.completions.create(
+                    model="gpt-4o-mini", # Optimized for speed/low-latency
+                    messages=chat_history
+                )
+                
+                ai_question = response.choices[0].message.content
+                chat_history.append({"role": "assistant", "content": ai_question})
+                
+                # Stream the new question back to the user instantly
+                await websocket.send_json({"type": "question", "text": ai_question})
+                
+            elif data.get("type") == "end_interview":
+                # Step 3: Real-Time Feedback Generation
+                feedback_prompt = (
+                    "The interview is over. Provide a brief evaluation. Give a score out of 10, "
+                    "list 2 strengths, and 2 areas of improvement based on the user's answers."
+                )
+                chat_history.append({"role": "user", "content": feedback_prompt})
+                
+                evaluation = client.chat.completions.create(
+                    model="gpt-4o-mini",
+                    messages=chat_history
+                )
+                
+                await websocket.send_json({"type": "feedback", "text": evaluation.choices[0].message.content})
+                break
+
+    except WebSocketDisconnect:
+        print("Client disconnected safely.")
+        

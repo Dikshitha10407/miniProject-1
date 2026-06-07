@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"content="width=device-width,initial-scale=1.0">
+    <title>My website</title>
+</head>
+<body>
+    <header>
+        <h1>My Website</h1>
+        <b><em>Aditya Degree College</em></b>
+        <br>
+        <p>Welcome To Home Page</p>
+    </header>
+    <table border="1">
+<tr>
+    <th>Names</th>
+    <th>Age</th>
+    <th>Course</th>
+</tr>
+<tr>
+    <td>Dikshitha</td>
+    <td>19</td>
+    <td>python</td>
+</tr>
+<tr>
+    <td>pardhu</td>
+    <td>18</td>
+    <td>java</td>
+</tr>
+</table>
+        <p><em> thank you</p>
+    <footer>
+        <p>contact me for more info:9876 5432 2007</p>
+    </footer>
+</body>
+</html>
